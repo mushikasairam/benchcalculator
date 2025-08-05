@@ -1,0 +1,897 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Bench Calculator Simulator</title>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; background-color: #f5f7fa; color: #333; }
+        .container { max-width: 1600px; margin: 0 auto; padding: 20px; }
+        .header { background: linear-gradient(135deg, #667eea 0%, #764ba2 100%); color: white; padding: 30px; border-radius: 15px; margin-bottom: 30px; box-shadow: 0 10px 30px rgba(0,0,0,0.1); }
+        h1 { font-size: 2.5em; margin-bottom: 10px; }
+        .metrics-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 20px; margin-bottom: 30px; }
+        .metric-card { background: white; padding: 25px; border-radius: 12px; box-shadow: 0 4px 15px rgba(0,0,0,0.08); }
+        .metric-label { color: #666; font-size: 0.9em; margin-bottom: 8px; }
+        .metric-value { font-size: 2em; font-weight: bold; }
+        .metric-card.profit { border-left: 4px solid #10b981; }
+        .metric-card.loss { border-left: 4px solid #ef4444; }
+        .section { background: white; padding: 30px; border-radius: 12px; margin-bottom: 20px; box-shadow: 0 4px 15px rgba(0,0,0,0.08); }
+        .section-title { font-size: 1.5em; margin-bottom: 20px; display: flex; align-items: center; justify-content: space-between; }
+        .btn { background: #667eea; color: white; padding: 10px 20px; border: none; border-radius: 6px; cursor: pointer; font-size: 14px; }
+        .btn-danger { background: #ef4444; }
+        .btn-success { background: #10b981; }
+        .table-container { overflow-x: auto; margin-top: 20px; }
+        table { width: 100%; border-collapse: collapse; }
+        th, td { padding: 12px; text-align: left; border-bottom: 1px solid #e5e7eb; vertical-align: middle; }
+        th { background-color: #f9fafb; font-weight: 600; }
+        .form-group { margin-bottom: 20px; }
+        .form-group label { display: block; margin-bottom: 8px; font-weight: 500; }
+        .form-group input, .form-group select { width: 100%; padding: 10px; border: 1px solid #ddd; border-radius: 6px; }
+        .form-group select[multiple] { height: 150px; }
+        .status-badge { display: inline-block; padding: 4px 12px; border-radius: 20px; font-size: 12px; }
+        .status-badge.allocated { background-color: #10b981; color: white; }
+        .status-badge.bench { background-color: #f59e0b; color: white; }
+        .tabs { display: flex; gap: 10px; margin-bottom: 20px; border-bottom: 2px solid #e5e7eb; }
+        .tab { padding: 10px 20px; cursor: pointer; border: none; background: none; font-size: 16px; border-bottom: 3px solid transparent; }
+        .tab.active { color: #667eea; border-bottom-color: #667eea; }
+        .tab-content { display: none; }
+        .tab-content.active { display: block; }
+        .alert { padding: 15px; border-radius: 8px; margin-bottom: 20px; }
+        .alert-success { background-color: #d1fae5; color: #065f46; }
+        .alert-error { background-color: #fee2e2; color: #991b1b; }
+        .forecast-card { border: 1px solid #e5e7eb; border-radius: 8px; padding: 20px; margin-bottom: 15px; }
+        .forecast-header { display: flex; justify-content: space-between; align-items: center; }
+        .forecast-title { font-size: 1.2em; font-weight: 600; }
+        .total-revenue-display { font-size: 1.5em; font-weight: bold; text-align: right; margin-top: 20px; color: #10b981; }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <div class="header"><h1>🎯 Bench Calculator Simulator</h1></div>
+        
+        <!-- Month Selector -->
+        <div class="section" style="margin-bottom: 20px;">
+            <div style="display: flex; align-items: center; gap: 20px;">
+                <label style="font-weight: 600;">View Metrics for:</label>
+                <select id="monthSelector" onchange="updateMetricsForMonth()" style="padding: 8px 15px; border-radius: 6px; border: 1px solid #ddd;">
+                    <option value="current">Current Month</option>
+                    <option value="all">Complete Project Overview</option>
+                </select>
+            </div>
+        </div>
+        
+        <div class="metrics-grid" id="metricsGrid">
+            <div class="metric-card">
+                <div class="metric-label">Total Resources</div>
+                <div class="metric-value" id="totalResources">0</div>
+            </div>
+            <div class="metric-card">
+                <div class="metric-label">Allocated Resources</div>
+                <div class="metric-value" id="allocatedResources">0</div>
+            </div>
+            <div class="metric-card">
+                <div class="metric-label">Bench Count</div>
+                <div class="metric-value" id="benchCount">0</div>
+            </div>
+            <div class="metric-card">
+                <div class="metric-label">Utilization %</div>
+                <div class="metric-value" id="utilization">0%</div>
+            </div>
+            <div class="metric-card">
+                <div class="metric-label">Total Revenue (Monthly)</div>
+                <div class="metric-value" id="totalRevenue">₹0</div>
+            </div>
+            <div class="metric-card">
+                <div class="metric-label">Total Cost (Monthly)</div>
+                <div class="metric-value" id="totalCost">₹0</div>
+            </div>
+            <div class="metric-card" id="profitLossCard">
+                <div class="metric-label">Profit/Loss (Monthly)</div>
+                <div class="metric-value" id="profitLoss">₹0</div>
+            </div>
+        </div>
+        <div id="alertContainer"></div>
+        <div class="section">
+             <h2 class="section-title">📊 Upload Resource Data</h2>
+             <input type="file" id="fileInput" style="display:none;" accept=".xlsx,.xls">
+             <button class="btn" onclick="document.getElementById('fileInput').click();">Choose Excel File</button>
+        </div>
+        <div class="section">
+            <h2 class="section-title">
+                📊 Financial Overview Graph
+                <button class="btn" onclick="refreshChart()" style="font-size: 12px; padding: 5px 15px;">Refresh Chart</button>
+            </h2>
+            <div id="graphContainer" style="position: relative; height:40vh; width:100%;"><canvas id="financialChart"></canvas></div>
+            <p id="chartSummaryText" style="text-align:center; margin-top:20px; font-size: 16px; font-style: italic;"></p>
+        </div>
+
+        <div class="tabs">
+            <button class="tab active" onclick="switchTab(event, 'resources')">Resources</button>
+            <button class="tab" onclick="switchTab(event, 'forecast')">Forecast Calculator</button>
+            <button class="tab" onclick="switchTab(event, 'forecasts')">Active Forecasts</button>
+        </div>
+
+        <div id="resourcesTab" class="tab-content active">
+             <div class="section">
+                <div class="section-title">
+                    <span>📋 Resource List</span>
+                    <select id="resourceFilter" onchange="filterResources()"><option value="all">All</option><option value="bench">Bench</option><option value="allocated">Allocated</option></select>
+                </div>
+                <div class="table-container">
+                    <table id="resourcesTable">
+                        <thead><tr><th>EMP ID</th><th>Name</th><th>Designation</th><th>Experience</th><th>Band</th><th>Location</th><th>Technology</th><th>Monthly Cost</th><th>Exit Date</th></tr></thead>
+                        <tbody id="resourcesTableBody"></tbody>
+                    </table>
+                </div>
+            </div>
+        </div>
+        
+        <div id="forecastTab" class="tab-content">
+            <div class="section">
+                <h2 class="section-title" id="forecastFormTitle">🔮 Create Revenue Forecast</h2>
+                <form id="forecastForm">
+                    <div class="form-group"><label>Project Name</label><input type="text" id="projectName" required></div>
+                    <div class="form-group"><label>Client Name</label><input type="text" id="clientName" required></div>
+                    <hr style="margin: 30px 0;">
+                    
+                    <h3 style="margin-bottom: 20px;">Resource Allocation</h3>
+                    <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 20px;">
+                        <div class="form-group">
+                            <label>Standard Hourly Rate (₹)</label>
+                            <input type="number" id="standardRate" value="50" class="form-control">
+                        </div>
+                        <div class="form-group">
+                            <label>Standard Hours / Month</label>
+                            <input type="number" id="standardHours" value="160" class="form-control">
+                        </div>
+                    </div>
+                    <div class="form-group">
+                        <label>Add Resources to Project (Hold Ctrl/Cmd for multiple)</label>
+                        <div style="display: flex; gap: 10px;">
+                            <select id="employeeSelect" multiple style="height: 150px; flex-grow: 1;"></select>
+                            <button type="button" class="btn" onclick="addSelectedResources()" style="align-self: center;">Add to Project</button>
+                        </div>
+                    </div>
+
+                    <div class="table-container">
+                        <table style="width:100%;">
+                            <thead>
+                                <tr>
+                                    <th>Resource</th>
+                                    <th>Monthly Cost</th>
+                                    <th>Start Date</th>
+                                    <th>End Date</th>
+                                    <th>Hourly Rate (₹)</th>
+                                    <th>Hours/Month</th>
+                                    <th>Monthly Revenue</th>
+                                    <th>Total Revenue</th>
+                                    <th>Action</th>
+                                </tr>
+                            </thead>
+                            <tbody id="allocatedResourcesBody">
+                                </tbody>
+                        </table>
+                    </div>
+
+                    <div id="totalMonthlyRevenue" class="total-revenue-display">Total Monthly Revenue: ₹0</div>
+
+                    <div id="form-buttons" style="margin-top: 20px;">
+                        <button type="submit" class="btn btn-success">Create Forecast</button>
+                    </div>
+                </form>
+            </div>
+        </div>
+
+        <div id="forecastsTab" class="tab-content">
+            <div class="section">
+                <h2 class="section-title">📊 Active Forecasts</h2>
+                <div id="forecastsList"></div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        const API_URL = 'http://localhost:5000/api';
+        let allResources = [];
+        let financialChartInstance = null;
+        let editingForecastId = null;
+
+        let monthlyMetricsData = null; // Store monthly data globally
+        
+        document.addEventListener('DOMContentLoaded', function() {
+            populateMonthSelector();
+            loadMetrics();
+            loadResources();
+            loadForecasts();
+            document.getElementById('fileInput').addEventListener('change', handleFileUpload);
+            document.getElementById('forecastForm').addEventListener('submit', handleForecastSubmit);
+        });
+
+        async function populateMonthSelector() {
+            try {
+                const response = await fetch(`${API_URL}/monthly-metrics`);
+                const data = await response.json();
+                if (data.success && data.monthly_data) {
+                    monthlyMetricsData = data.monthly_data;
+                    const select = document.getElementById('monthSelector');
+                    
+                    // Add individual month options
+                    data.monthly_data.forEach((month, index) => {
+                        const option = document.createElement('option');
+                        option.value = index;
+                        option.textContent = month.month;
+                        select.appendChild(option);
+                    });
+                }
+            } catch (error) {
+                console.error('Error populating month selector:', error);
+            }
+        }
+        
+        async function updateMetricsForMonth() {
+            const selectedValue = document.getElementById('monthSelector').value;
+            
+            if (selectedValue === 'current' || selectedValue === 'all') {
+                // Load from API
+                const url = selectedValue === 'all' 
+                    ? `${API_URL}/calculate-metrics?month=all`
+                    : `${API_URL}/calculate-metrics`;
+                    
+                try {
+                    const response = await fetch(url);
+                    const data = await response.json();
+                    if (data.success) {
+                        updateMetricsDashboard(data.metrics);
+                    }
+                } catch (error) {
+                    console.error('Error loading metrics:', error);
+                }
+            } else {
+                // Show specific month data from cached monthly metrics
+                const monthIndex = parseInt(selectedValue);
+                if (monthlyMetricsData && monthlyMetricsData[monthIndex]) {
+                    const monthData = monthlyMetricsData[monthIndex];
+                    
+                    // Create metrics object for the specific month
+                    const metrics = {
+                        total_resources: parseInt(document.getElementById('totalResources').textContent),
+                        allocated_resources: parseInt(document.getElementById('allocatedResources').textContent),
+                        bench_count: parseInt(document.getElementById('benchCount').textContent),
+                        utilization: parseFloat(document.getElementById('utilization').textContent),
+                        total_revenue: monthData.revenue,
+                        total_monthly_cost: monthData.cost,
+                        profit_loss: monthData.profit_loss,
+                        status: monthData.profit_loss >= 0 ? 'Profit' : 'Loss',
+                        period: 'for ' + monthData.month,
+                        view_type: monthData.month
+                    };
+                    
+                    updateMetricsDashboard(metrics);
+                }
+            }
+        }
+        
+        function switchTab(event, tabName) {
+            document.querySelectorAll('.tab').forEach(tab => tab.classList.remove('active'));
+            document.querySelectorAll('.tab-content').forEach(content => content.classList.remove('active'));
+            event.target.classList.add('active');
+            document.getElementById(tabName + 'Tab').classList.add('active');
+        }
+
+        function showAlert(message, type = 'success') {
+            const alertDiv = document.createElement('div');
+            alertDiv.className = `alert alert-${type}`;
+            alertDiv.innerHTML = `<span>${type === 'success' ? '✅' : '❌'}</span><span>${message}</span>`;
+            document.getElementById('alertContainer').appendChild(alertDiv);
+            setTimeout(() => alertDiv.remove(), 5000);
+        }
+
+        function formatCurrency(amount) {
+            return '₹' + Math.round(amount).toLocaleString('en-IN');
+        }
+
+        async function handleFileUpload(event) {
+            const file = event.target.files[0];
+            if (!file) return;
+            const formData = new FormData();
+            formData.append('file', file);
+            try {
+                const response = await fetch(`${API_URL}/upload-resources`, { method: 'POST', body: formData });
+                const data = await response.json();
+                if (data.success) {
+                    showAlert(`Successfully uploaded ${data.count} resources`, 'success');
+                    loadMetrics();
+                    loadResources();
+                    loadForecasts();
+                } else {
+                    showAlert(data.error || 'Upload failed', 'error');
+                }
+            } catch (error) {
+                showAlert('Error uploading file: ' + error.message, 'error');
+            }
+        }
+
+        async function loadResources() {
+            try {
+                const response = await fetch(`${API_URL}/resources`);
+                const data = await response.json();
+                if (data.success) {
+                    allResources = data.resources;
+                    displayResources();
+                    populateEmployeeSelect();
+                }
+            } catch (error) { console.error('Error loading resources:', error); }
+        }
+
+        function displayResources() {
+            const tbody = document.getElementById('resourcesTableBody');
+            tbody.innerHTML = '';
+            const filter = document.getElementById('resourceFilter').value;
+            const filteredResources = allResources.filter(r => {
+                if (filter === 'all') return true;
+                return filter === 'bench' ? r.is_bench : !r.is_bench;
+            });
+
+            filteredResources.forEach(resource => {
+                const row = document.createElement('tr');
+                let exitDate = '-';
+                if (resource.end_date && resource.end_date !== '') {
+                    const date = new Date(resource.end_date);
+                    if (!isNaN(date)) {
+                        exitDate = date.toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' });
+                    }
+                }
+                row.innerHTML = `
+                    <td>${resource.emp_id}</td>
+                    <td>${resource.associate_name}</td>
+                    <td>${resource.designation || '-'}</td>
+                    <td>${resource.total_exp ? resource.total_exp.toFixed(1) + ' yrs' : '-'}</td>
+                    <td>${resource.band || '-'}</td>
+                    <td>${resource.base_location || '-'}</td>
+                    <td>${resource.technology || '-'}</td>
+                    <td>${formatCurrency(resource.monthly_cost)}</td>
+                    <td>${exitDate}</td>
+                `;
+                tbody.appendChild(row);
+            });
+        }
+        
+        function filterResources() {
+            displayResources();
+        }
+
+        function populateEmployeeSelect() {
+            const select = document.getElementById('employeeSelect');
+            select.innerHTML = '';
+            
+            // Get currently allocated resources in the form (for edit mode)
+            const currentlyAllocatedIds = new Set();
+            document.querySelectorAll('#allocatedResourcesBody tr').forEach(row => {
+                currentlyAllocatedIds.add(row.dataset.empid);
+            });
+            
+            // Show unallocated resources AND resources currently in this forecast (for edit mode)
+            const availableResources = allResources.filter(r => 
+                r.is_bench || currentlyAllocatedIds.has(r.emp_id)
+            );
+            
+            availableResources.forEach(resource => {
+                const option = document.createElement('option');
+                option.value = resource.emp_id;
+                option.textContent = `${resource.associate_name} (${resource.designation || 'N/A'}) - ${resource.band || 'N/A'} - ${resource.technology || 'N/A'}`;
+                select.appendChild(option);
+            });
+        }
+        
+        function addSelectedResources() {
+            const select = document.getElementById('employeeSelect');
+            const standardRate = document.getElementById('standardRate').value || 0;
+            const standardHours = document.getElementById('standardHours').value || 0;
+            const allocatedBody = document.getElementById('allocatedResourcesBody');
+
+            [...select.selectedOptions].forEach(option => {
+                const empId = option.value;
+                if (document.querySelector(`tr[data-empid="${empId}"]`)) return;
+
+                const resource = allResources.find(r => r.emp_id === empId);
+                if (!resource) return;
+
+                const row = document.createElement('tr');
+                row.dataset.empid = empId;
+                row.innerHTML = `
+                    <td>${resource.associate_name}</td>
+                    <td>${formatCurrency(resource.monthly_cost)}</td>
+                    <td><input type="date" class="form-control" onchange="updateTotalRevenue()"></td>
+                    <td><input type="date" class="form-control" onchange="updateTotalRevenue()"></td>
+                    <td><input type="number" class="form-control" value="${standardRate}" oninput="updateTotalRevenue()"></td>
+                    <td><input type="number" class="form-control" value="${standardHours}" oninput="updateTotalRevenue()"></td>
+                    <td class="monthly-revenue-cell">₹0</td>
+                    <td class="total-revenue-cell">₹0</td>
+                    <td><button type="button" class="btn btn-danger" style="padding: 5px 10px;" onclick="this.closest('tr').remove(); updateTotalRevenue();">X</button></td>
+                `;
+                allocatedBody.appendChild(row);
+            });
+            updateTotalRevenue();
+        }
+
+        function updateTotalRevenue() {
+            let totalRevenue = 0;
+            let totalProjectRevenue = 0;
+            document.querySelectorAll('#allocatedResourcesBody tr').forEach(row => {
+                const rate = parseFloat(row.cells[4].querySelector('input').value) || 0;
+                const hours = parseFloat(row.cells[5].querySelector('input').value) || 0;
+                const monthlyRevenue = rate * hours;
+                row.cells[6].textContent = formatCurrency(monthlyRevenue);
+                
+                // Calculate total revenue based on dates
+                const startDate = row.cells[2].querySelector('input').value;
+                const endDate = row.cells[3].querySelector('input').value;
+                let totalResourceRevenue = 0;
+                
+                if (startDate && endDate) {
+                    const start = new Date(startDate);
+                    const end = new Date(endDate);
+                    const monthsDiff = (end.getFullYear() - start.getFullYear()) * 12 + (end.getMonth() - start.getMonth()) + 1;
+                    totalResourceRevenue = monthlyRevenue * monthsDiff;
+                }
+                
+                row.cells[7].textContent = formatCurrency(totalResourceRevenue);
+                totalProjectRevenue += totalResourceRevenue;
+                totalRevenue += monthlyRevenue;
+            });
+            document.getElementById('totalMonthlyRevenue').innerHTML = `
+                <div>Total Monthly Revenue: ${formatCurrency(totalRevenue)}</div>
+                <div style="font-size: 1.2em; color: #667eea; margin-top: 10px;">Total Project Revenue: ${formatCurrency(totalProjectRevenue)}</div>
+            `;
+        }
+
+        async function refreshChart() {
+            console.log('Manually refreshing chart...');
+            await loadMetrics();
+        }
+        
+        async function handleForecastSubmit(event) {
+            event.preventDefault();
+            const resourceAllocations = [];
+            let isValid = true;
+            document.querySelectorAll('#allocatedResourcesBody tr').forEach(row => {
+                const empId = row.dataset.empid;
+                const resource = allResources.find(r => r.emp_id === empId);
+                const startDate = row.cells[2].querySelector('input').value;
+                const endDate = row.cells[3].querySelector('input').value;
+                if(!startDate || !endDate) isValid = false;
+
+                const rate = parseFloat(row.cells[4].querySelector('input').value) || 0;
+                const hours = parseFloat(row.cells[5].querySelector('input').value) || 0;
+                resourceAllocations.push({
+                    emp_id: empId,
+                    associate_name: resource.associate_name,
+                    start_date: startDate,
+                    end_date: endDate,
+                    hourly_rate: rate,
+                    hours_per_month: hours,
+                    monthly_revenue: rate * hours
+                });
+            });
+
+            if (!isValid) {
+                showAlert('Please ensure all allocated resources have a start and end date.', 'error');
+                return;
+            }
+            if (resourceAllocations.length === 0) {
+                showAlert('Please add at least one resource to the project.', 'error');
+                return;
+            }
+
+            const forecastData = {
+                project_name: document.getElementById('projectName').value,
+                client_name: document.getElementById('clientName').value,
+                resource_allocations: resourceAllocations
+            };
+            
+            try {
+                const url = editingForecastId ? `${API_URL}/forecast/${editingForecastId}` : `${API_URL}/forecast`;
+                const method = editingForecastId ? 'PUT' : 'POST';
+                
+                const response = await fetch(url, { 
+                    method: method, 
+                    headers: { 'Content-Type': 'application/json' }, 
+                    body: JSON.stringify(forecastData) 
+                });
+                const data = await response.json();
+                if (data.success) {
+                    showAlert(editingForecastId ? 'Forecast updated successfully!' : 'Forecast created successfully!', 'success');
+                    cancelEdit(); // Reset form
+                    await loadForecasts();
+                    await loadMetrics();
+                    await loadResources();
+                } else {
+                    showAlert('Error: ' + data.error, 'error');
+                }
+            } catch (error) {
+                showAlert('Error: ' + error.message, 'error');
+            }
+        }
+        
+        async function editForecast(forecastId) {
+            try {
+                // Switch to forecast tab
+                document.querySelectorAll('.tab').forEach(tab => tab.classList.remove('active'));
+                document.querySelectorAll('.tab-content').forEach(content => content.classList.remove('active'));
+                document.querySelector('.tab:nth-child(2)').classList.add('active');
+                document.getElementById('forecastTab').classList.add('active');
+                
+                // Fetch forecast details
+                const response = await fetch(`${API_URL}/forecasts`);
+                const data = await response.json();
+                if (data.success) {
+                    const forecast = data.forecasts.find(f => f._id === forecastId);
+                    if (forecast) {
+                        // Set edit mode
+                        editingForecastId = forecastId;
+                        document.getElementById('forecastFormTitle').textContent = '✏️ Edit Revenue Forecast';
+                        
+                        // Populate form fields
+                        document.getElementById('projectName').value = forecast.project_name;
+                        document.getElementById('clientName').value = forecast.client_name;
+                        
+                        // Clear existing allocations
+                        document.getElementById('allocatedResourcesBody').innerHTML = '';
+                        
+                        // Populate resource allocations
+                        forecast.resource_allocations.forEach(allocation => {
+                            const resource = allResources.find(r => r.emp_id === allocation.emp_id);
+                            if (resource) {
+                                const row = document.createElement('tr');
+                                row.dataset.empid = allocation.emp_id;
+                                row.innerHTML = `
+                                    <td>${allocation.associate_name}</td>
+                                    <td>${formatCurrency(resource.monthly_cost)}</td>
+                                    <td><input type="date" class="form-control" value="${allocation.start_date.split('T')[0]}" onchange="updateTotalRevenue()"></td>
+                                    <td><input type="date" class="form-control" value="${allocation.end_date.split('T')[0]}" onchange="updateTotalRevenue()"></td>
+                                    <td><input type="number" class="form-control" value="${allocation.hourly_rate}" oninput="updateTotalRevenue()"></td>
+                                    <td><input type="number" class="form-control" value="${allocation.hours_per_month}" oninput="updateTotalRevenue()"></td>
+                                    <td class="monthly-revenue-cell">₹0</td>
+                                    <td class="total-revenue-cell">₹0</td>
+                                    <td><button type="button" class="btn btn-danger" style="padding: 5px 10px;" onclick="this.closest('tr').remove(); updateTotalRevenue();">X</button></td>
+                                `;
+                                document.getElementById('allocatedResourcesBody').appendChild(row);
+                            }
+                        });
+                        
+                        // Update totals
+                        updateTotalRevenue();
+                        populateEmployeeSelect(); // Refresh the employee dropdown
+                        
+                        // Update form buttons
+                        document.getElementById('form-buttons').innerHTML = `
+                            <button type="submit" class="btn btn-success">Update Forecast</button>
+                            <button type="button" class="btn" onclick="cancelEdit()">Cancel</button>
+                        `;
+                    }
+                }
+            } catch (error) {
+                showAlert('Error loading forecast: ' + error.message, 'error');
+            }
+        }
+        
+        function cancelEdit() {
+            editingForecastId = null;
+            document.getElementById('forecastFormTitle').textContent = '🔮 Create Revenue Forecast';
+            document.getElementById('forecastForm').reset();
+            document.getElementById('allocatedResourcesBody').innerHTML = '';
+            updateTotalRevenue();
+            document.getElementById('form-buttons').innerHTML = `
+                <button type="submit" class="btn btn-success">Create Forecast</button>
+            `;
+        }
+        
+        async function loadForecasts() {
+            try {
+                const response = await fetch(`${API_URL}/forecasts`);
+                const data = await response.json();
+                if (data.success) {
+                    const container = document.getElementById('forecastsList');
+                    container.innerHTML = '';
+                    if(data.forecasts.length === 0) {
+                        container.innerHTML = '<p style="text-align:center; color:#666;">No forecasts created yet.</p>';
+                        return;
+                    }
+                    
+                    data.forecasts.forEach(forecast => {
+                        const card = document.createElement('div');
+                        card.className = 'forecast-card';
+                        card.innerHTML = `
+                            <div class="forecast-header">
+                                <div>
+                                    <div class="forecast-title">${forecast.project_name}</div>
+                                    <div style="color:#666;font-size:0.9em;">Client: ${forecast.client_name}</div>
+                                </div>
+                                <div style="display: flex; gap: 10px;">
+                                    <button class="btn" onclick="editForecast('${forecast._id}')">Edit</button>
+                                    <button class="btn btn-danger" onclick="deleteForecast('${forecast._id}')">Delete</button>
+                                </div>
+                            </div>
+                            <p style="margin-top:10px;"><strong>Resources:</strong> ${forecast.resource_allocations.length}</p>
+                            <p><strong>Monthly Revenue:</strong> ${formatCurrency(forecast.monthly_revenue)}</p>
+                            <p><strong>Total Project Revenue:</strong> ${formatCurrency(forecast.total_project_revenue || 0)}</p>
+                            <p><strong>Monthly Cost:</strong> ${formatCurrency(forecast.monthly_cost)}</p>
+                        `;
+                        container.appendChild(card);
+                    });
+                }
+            } catch (error) { console.error('Error loading forecasts:', error); }
+        }
+        
+        async function deleteForecast(forecastId) {
+            if (!confirm('Are you sure you want to delete this forecast?')) return;
+            try {
+                const response = await fetch(`${API_URL}/forecast/${forecastId}`, { method: 'DELETE' });
+                const data = await response.json();
+                if (data.success) {
+                    showAlert('Forecast deleted', 'success');
+                    await loadForecasts();
+                    await loadMetrics();
+                    await loadResources();
+                } else {
+                    showAlert(data.error || 'Delete failed', 'error');
+                }
+            } catch (error) {
+                showAlert('Error deleting forecast: ' + error.message, 'error');
+            }
+        }
+
+        async function loadMetrics() {
+            try {
+                const response = await fetch(`${API_URL}/calculate-metrics`);
+                const data = await response.json();
+                if (data.success) {
+                    updateMetricsDashboard(data.metrics);
+                    // Always refresh the chart with latest data
+                    await renderFinancialChart(data.metrics);
+                }
+            } catch (error) { console.error('Error loading metrics:', error); }
+        }
+
+        function updateMetricsDashboard(metrics) {
+            const ids = ['totalResources', 'allocatedResources', 'benchCount', 'utilization', 'totalRevenue', 'totalCost', 'profitLoss'];
+            const values = [
+                metrics.total_resources, 
+                metrics.allocated_resources, 
+                metrics.bench_count, 
+                typeof metrics.utilization === 'string' && metrics.utilization.includes('%') 
+                    ? metrics.utilization 
+                    : metrics.utilization + '%', 
+                formatCurrency(metrics.total_revenue), 
+                formatCurrency(metrics.total_monthly_cost), 
+                formatCurrency(metrics.profit_loss)
+            ];
+            ids.forEach((id, index) => {
+                const el = document.getElementById(id);
+                if (el) el.textContent = values[index];
+            });
+            const card = document.getElementById('profitLossCard');
+            card.classList.remove('profit', 'loss');
+            card.classList.add(metrics.status === 'Profit' ? 'profit' : 'loss');
+            
+            // Update metric labels based on view type
+            const costLabel = document.querySelector('#totalCost').parentElement.querySelector('.metric-label');
+            const revenueLabel = document.querySelector('#totalRevenue').parentElement.querySelector('.metric-label');
+            const profitLossLabel = document.querySelector('#profitLoss').parentElement.querySelector('.metric-label');
+            
+            if (metrics.view_type === 'Complete Project') {
+                costLabel.textContent = `Total Cost (${metrics.period})`;
+                revenueLabel.textContent = `Total Revenue (${metrics.period})`;
+                profitLossLabel.textContent = `Total Profit/Loss`;
+                
+                // Add project count info if available
+                if (metrics.total_projects !== undefined) {
+                    const headerText = document.querySelector('.metric-label');
+                    if (headerText && headerText.textContent === 'Total Resources') {
+                        const projectInfo = document.createElement('div');
+                        projectInfo.style.cssText = 'font-size: 0.85em; color: #666; margin-top: 5px;';
+                        projectInfo.textContent = `Across ${metrics.total_projects} project(s)`;
+                        if (!headerText.parentElement.querySelector('div[style*="font-size: 0.85em"]')) {
+                            headerText.parentElement.appendChild(projectInfo);
+                        }
+                    }
+                }
+            } else if (metrics.view_type && metrics.view_type !== 'Current Month') {
+                costLabel.textContent = `Cost for ${metrics.view_type}`;
+                revenueLabel.textContent = `Revenue for ${metrics.view_type}`;
+                profitLossLabel.textContent = `Profit/Loss for ${metrics.view_type}`;
+            } else {
+                costLabel.textContent = 'Total Cost (Monthly)';
+                revenueLabel.textContent = 'Total Revenue (Monthly)';
+                profitLossLabel.textContent = 'Profit/Loss (Monthly)';
+            }
+        }
+        
+        async function renderFinancialChart(metrics) {
+            const ctx = document.getElementById('financialChart').getContext('2d');
+            
+            // Destroy existing chart if it exists
+            if (financialChartInstance) {
+                financialChartInstance.destroy();
+                financialChartInstance = null;
+            }
+            
+            try {
+                // Fetch monthly metrics data
+                const response = await fetch(`${API_URL}/monthly-metrics`);
+                const data = await response.json();
+                
+                console.log('Monthly metrics data:', data); // Debug log
+                
+                if (data.success && data.monthly_data) {
+                    const monthlyData = data.monthly_data;
+                    const months = monthlyData.map(d => d.month);
+                    const revenues = monthlyData.map(d => d.revenue);
+                    const costs = monthlyData.map(d => d.cost);
+                    
+                    console.log('Chart data - Months:', months);
+                    console.log('Chart data - Revenues:', revenues);
+                    console.log('Chart data - Costs:', costs);
+                    
+                    // Create new chart instance
+                    financialChartInstance = new Chart(ctx, {
+                        type: 'line',
+                        data: {
+                            labels: months,
+                            datasets: [{
+                                label: 'Monthly Cost',
+                                data: costs,
+                                borderColor: '#ef4444',
+                                backgroundColor: 'rgba(239, 68, 68, 0.1)',
+                                borderWidth: 3,
+                                tension: 0.3,
+                                fill: true,
+                                pointRadius: 4,
+                                pointBackgroundColor: '#ef4444',
+                                pointBorderColor: '#fff',
+                                pointBorderWidth: 2,
+                                pointHoverRadius: 6
+                            }, {
+                                label: 'Forecast Revenue',
+                                data: revenues,
+                                borderColor: '#10b981',
+                                backgroundColor: 'rgba(16, 185, 129, 0.1)',
+                                borderWidth: 3,
+                                tension: 0.3,
+                                fill: true,
+                                pointRadius: 4,
+                                pointBackgroundColor: '#10b981',
+                                pointBorderColor: '#fff',
+                                pointBorderWidth: 2,
+                                pointHoverRadius: 6
+                            }, {
+                                label: 'Net Cost (Cost - Revenue)',
+                                data: monthlyData.map(d => d.cost - d.revenue),
+                                borderColor: '#f59e0b',
+                                backgroundColor: 'rgba(245, 158, 11, 0.1)',
+                                borderWidth: 3,
+                                tension: 0.3,
+                                fill: true,
+                                pointRadius: 4,
+                                pointBackgroundColor: '#f59e0b',
+                                pointBorderColor: '#fff',
+                                pointBorderWidth: 2,
+                                pointHoverRadius: 6
+                            }, {
+                                label: 'Break-Even Line',
+                                data: costs.map(() => 0),
+                                borderColor: '#3b82f6',
+                                borderWidth: 2,
+                                borderDash: [8, 4],
+                                fill: false,
+                                pointRadius: 0,
+                                tension: 0,
+                                pointHoverRadius: 0
+                            }]
+                        },
+                        options: {
+                            responsive: true,
+                            maintainAspectRatio: false,
+                            interaction: {
+                                mode: 'index',
+                                intersect: false,
+                            },
+                            plugins: {
+                                legend: {
+                                    display: true,
+                                    position: 'top',
+                                    labels: {
+                                        usePointStyle: true,
+                                        padding: 20,
+                                        font: {
+                                            size: 12
+                                        }
+                                    }
+                                },
+                                tooltip: {
+                                    backgroundColor: 'rgba(255, 255, 255, 0.9)',
+                                    titleColor: '#333',
+                                    bodyColor: '#666',
+                                    borderColor: '#ddd',
+                                    borderWidth: 1,
+                                    padding: 12,
+                                    displayColors: true,
+                                    callbacks: {
+                                        label: (context) => {
+                                            let label = context.dataset.label || '';
+                                            if (label) {
+                                                label += ': ';
+                                            }
+                                            const value = context.raw;
+                                            
+                                            // Special formatting for Net Cost
+                                            if (context.dataset.label === 'Net Cost (Cost - Revenue)') {
+                                                if (value > 0) {
+                                                    label += formatCurrency(value) + ' (Loss)';
+                                                } else if (value < 0) {
+                                                    label += formatCurrency(Math.abs(value)) + ' (Profit)';
+                                                } else {
+                                                    label += formatCurrency(0) + ' (Break-even)';
+                                                }
+                                            } else {
+                                                label += formatCurrency(value);
+                                            }
+                                            
+                                            // Add profit/loss info for revenue line
+                                            if (context.dataset.label === 'Forecast Revenue' && context.dataIndex < monthlyData.length) {
+                                                const profitLoss = monthlyData[context.dataIndex].profit_loss;
+                                                const status = profitLoss >= 0 ? 'Profit' : 'Loss';
+                                                label += ` (${status}: ${formatCurrency(Math.abs(profitLoss))})`;
+                                            }
+                                            return label;
+                                        }
+                                    }
+                                },
+                                title: {
+                                    display: false
+                                }
+                            },
+                            scales: {
+                                x: {
+                                    grid: {
+                                        display: false
+                                    },
+                                    ticks: {
+                                        maxRotation: 45,
+                                        minRotation: 45
+                                    }
+                                },
+                                y: {
+                                    beginAtZero: false,
+                                    ticks: {
+                                        callback: (v) => formatCurrency(Math.abs(v))
+                                    },
+                                    grid: {
+                                        color: 'rgba(0, 0, 0, 0.05)',
+                                        borderDash: [3, 3]
+                                    }
+                                }
+                            }
+                        }
+                    });
+                    
+                    // Force chart update
+                    financialChartInstance.update();
+                }
+            } catch (error) {
+                console.error('Error rendering financial chart:', error);
+            }
+            
+            // Update summary text
+            const summaryText = document.getElementById('chartSummaryText');
+            if (metrics.profit_loss >= 0) {
+                summaryText.innerHTML = `<span style="color: #059669;">MONTHLY PROFIT: You are ${formatCurrency(metrics.profit_loss)} above your break-even point per month.</span>`;
+            } else {
+                summaryText.innerHTML = `<span style="color: #dc2626;">MONTHLY LOSS: You need ${formatCurrency(-metrics.profit_loss)} more revenue per month to break even.</span>`;
+            }
+        }
+    </script>
+</body>
+</html>

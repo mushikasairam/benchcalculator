@@ -1,0 +1,251 @@
+from flask import Flask, request, jsonify, render_template
+from flask_cors import CORS
+from pymongo import MongoClient
+from datetime import datetime, timedelta
+import pandas as pd
+from bson import ObjectId
+from dateutil import parser
+import os
+
+app = Flask(__name__, static_folder='static', template_folder='templates')
+CORS(app)
+
+# MongoDB connection
+client = MongoClient('mongodb://localhost:27017/')
+db = client['bench_calculator']
+resources_collection = db['resources']
+forecasts_collection = db['forecasts']
+
+# --- Helper Functions ---
+def serialize_doc(doc):
+    if doc:
+        doc['_id'] = str(doc['_id'])
+    return doc
+
+def parse_date(date_str):
+    if pd.isna(date_str) or date_str == '':
+        return None
+    try:
+        if isinstance(date_str, str):
+            dt = parser.parse(date_str)
+            return dt.replace(hour=0, minute=0, second=0, microsecond=0)
+        return date_str
+    except:
+        return None
+
+def safe_str(value, default=''):
+    if pd.isna(value):
+        return default
+    return str(value)
+
+def safe_float(value, default=0):
+    if pd.isna(value) or value == '' or value == '-':
+        return default
+    try:
+        return float(value)
+    except (ValueError, TypeError):
+        return default
+
+# --- Main Routes ---
+@app.route('/')
+def index():
+    return render_template('index.html')
+
+@app.route('/api/upload-resources', methods=['POST'])
+def upload_resources():
+    try:
+        file = request.files['file']
+        if not (file.filename.endswith('.xlsx') or file.filename.endswith('.xls')):
+            return jsonify({'success': False, 'error': 'Invalid file format.'}), 400
+            
+        df = pd.read_excel(file)
+        resources_collection.delete_many({})
+        forecasts_collection.delete_many({}) # Also clear old forecasts
+        resources = []
+        for _, row in df.iterrows():
+            end_date = parse_date(row.get('End Date', ''))
+            is_bench = (
+                row.get('EmpBillability') == 'Bench' or
+                pd.isna(row.get('End Date')) or
+                row.get('Allocation Status') != 'Active' or
+                (end_date and end_date < datetime.now())
+            )
+            resource = {
+                'emp_id': safe_str(row.get('EMP ID')),
+                'associate_name': safe_str(row.get('Associate Name')),
+                'designation': safe_str(row.get('Designation')),
+                'monthly_cost': safe_float(row.get('CTC')),
+                'is_bench': is_bench,
+                # Storing other fields for potential future use
+                'technology': safe_str(row.get('Technology')),
+                'total_exp': safe_float(row.get('Total Exp')),
+                'base_location': safe_str(row.get('Base Location')),
+                'project': safe_str(row.get('Project')),
+                'end_date': safe_str(row.get('End Date')),
+                'revenue': safe_float(row.get('Revenue')),
+                'allocation_status': safe_str(row.get('Allocation Status', 'Bench')),
+            }
+            resources.append(resource)
+        
+        if resources:
+            resources_collection.insert_many(resources)
+        
+        return jsonify({'success': True, 'message': f'{len(resources)} resources uploaded successfully', 'count': len(resources)})
+    except Exception as e:
+        return jsonify({'success': False, 'error': str(e)}), 500
+
+@app.route('/api/resources', methods=['GET'])
+def get_resources():
+    try:
+        resources_cursor = resources_collection.find()
+        serialized_resources = [serialize_doc(doc) for doc in resources_cursor]
+        return jsonify({'success': True, 'resources': serialized_resources})
+    except Exception as e:
+        return jsonify({'success': False, 'error': str(e)}), 500
+
+# --- Forecast CRUD Operations ---
+@app.route('/api/forecast', methods=['POST'])
+def add_forecast():
+    try:
+        data = request.json
+        resource_allocations = data.get('resource_allocations', [])
+        
+        if not resource_allocations:
+            return jsonify({'success': False, 'error': 'At least one resource allocation is required.'}), 400
+
+        employee_ids = [alloc['emp_id'] for alloc in resource_allocations]
+        resources = list(resources_collection.find({'emp_id': {'$in': employee_ids}}))
+        monthly_cost = sum(r.get('monthly_cost', 0) for r in resources)
+        total_monthly_revenue = sum(alloc.get('monthly_revenue', 0) for alloc in resource_allocations)
+
+        forecast = {
+            'project_name': data.get('project_name', ''),
+            'client_name': data.get('client_name', ''),
+            'resource_allocations': resource_allocations,
+            'monthly_revenue': total_monthly_revenue,
+            'monthly_cost': monthly_cost,
+            'created_at': datetime.now()
+        }
+        
+        resources_collection.update_many({'emp_id': {'$in': employee_ids}}, {'$set': {'is_bench': False}})
+        result = forecasts_collection.insert_one(forecast)
+        forecast['_id'] = str(result.inserted_id)
+        return jsonify({'success': True, 'forecast': forecast})
+    except Exception as e:
+        return jsonify({'success': False, 'error': str(e)}), 500
+
+@app.route('/api/forecast/<forecast_id>', methods=['PUT'])
+def update_forecast(forecast_id):
+    try:
+        data = request.json
+        resource_allocations = data.get('resource_allocations', [])
+
+        if not resource_allocations:
+            return jsonify({'success': False, 'error': 'At least one resource allocation is required.'}), 400
+
+        total_monthly_revenue = sum(alloc.get('monthly_revenue', 0) for alloc in resource_allocations)
+        employee_ids = [alloc['emp_id'] for alloc in resource_allocations]
+        resources = list(resources_collection.find({'emp_id': {'$in': employee_ids}}))
+        monthly_cost = sum(r.get('monthly_cost', 0) for r in resources)
+        
+        update_data = {
+            'project_name': data.get('project_name', ''),
+            'client_name': data.get('client_name', ''),
+            'resource_allocations': resource_allocations,
+            'monthly_revenue': total_monthly_revenue,
+            'monthly_cost': monthly_cost,
+        }
+        
+        result = forecasts_collection.update_one({'_id': ObjectId(forecast_id)}, {'$set': update_data})
+        if result.matched_count == 0:
+            return jsonify({'success': False, 'error': 'Forecast not found'}), 404
+        
+        updated_forecast = forecasts_collection.find_one({'_id': ObjectId(forecast_id)})
+        return jsonify({'success': True, 'forecast': serialize_doc(updated_forecast)})
+    except Exception as e:
+        return jsonify({'success': False, 'error': str(e)}), 500
+        
+@app.route('/api/forecasts', methods=['GET'])
+def get_forecasts():
+    try:
+        forecasts_cursor = forecasts_collection.find().sort('created_at', -1)
+        serialized_forecasts = [serialize_doc(doc) for doc in forecasts_cursor]
+        return jsonify({'success': True, 'forecasts': serialized_forecasts})
+    except Exception as e:
+        return jsonify({'success': False, 'error': str(e)}), 500
+
+@app.route('/api/forecast/<forecast_id>', methods=['DELETE'])
+def delete_forecast(forecast_id):
+    try:
+        forecast = forecasts_collection.find_one({'_id': ObjectId(forecast_id)})
+        if forecast:
+            employee_ids = [alloc['emp_id'] for alloc in forecast.get('resource_allocations', [])]
+            # This logic can be enhanced, e.g., only set to bench if not on another project.
+            # For now, we assume deleting a forecast returns them to the bench.
+            resources_collection.update_many({'emp_id': {'$in': employee_ids}}, {'$set': {'is_bench': True}})
+            forecasts_collection.delete_one({'_id': ObjectId(forecast_id)})
+            return jsonify({'success': True, 'message': 'Forecast deleted successfully'})
+        else:
+            return jsonify({'success': False, 'error': 'Forecast not found'}), 404
+    except Exception as e:
+        return jsonify({'success': False, 'error': str(e)}), 500
+
+# --- Metrics Calculation ---
+@app.route('/api/calculate-metrics', methods=['GET'])
+def calculate_metrics():
+    try:
+        resources = list(resources_collection.find())
+        forecasts = list(forecasts_collection.find())
+        total_resources = len(resources)
+        total_monthly_cost = sum(r.get('monthly_cost', 0) for r in resources)
+        current_date = datetime.now().replace(hour=0, minute=0, second=0, microsecond=0)
+        
+        forecast_revenue = 0
+        allocated_in_forecast_ids = set()
+        for forecast in forecasts:
+            for allocation in forecast.get('resource_allocations', []):
+                start_date = parse_date(allocation.get('start_date'))
+                end_date = parse_date(allocation.get('end_date'))
+                if start_date and end_date and start_date <= current_date <= end_date:
+                    forecast_revenue += allocation.get('monthly_revenue', 0)
+                    allocated_in_forecast_ids.add(allocation.get('emp_id'))
+        
+        existing_project_revenue = 0
+        for r in resources:
+            if not r.get('is_bench') and r.get('emp_id') not in allocated_in_forecast_ids:
+                 existing_project_revenue += r.get('revenue', 0)
+        
+        total_revenue = forecast_revenue + existing_project_revenue
+        profit_loss = total_revenue - total_monthly_cost
+        
+        # Recalculate allocated/bench based on current forecasts
+        all_allocated_ids = set()
+        for forecast in forecasts:
+             for allocation in forecast.get('resource_allocations', []):
+                 all_allocated_ids.add(allocation.get('emp_id'))
+
+        allocated_count = len(all_allocated_ids)
+        bench_count = total_resources - allocated_count
+        utilization = (allocated_count / total_resources * 100) if total_resources > 0 else 0
+
+        metrics = {
+            'total_resources': total_resources,
+            'allocated_resources': allocated_count,
+            'bench_count': bench_count,
+            'utilization': round(utilization, 2),
+            'total_revenue': round(total_revenue, 2),
+            'total_monthly_cost': round(total_monthly_cost, 2),
+            'profit_loss': round(profit_loss, 2),
+            'status': 'Profit' if profit_loss >= 0 else 'Loss',
+        }
+        return jsonify({'success': True, 'metrics': metrics})
+    except Exception as e:
+        return jsonify({'success': False, 'error': str(e)}), 500
+
+if __name__ == '__main__':
+    if not os.path.exists('templates'):
+        os.makedirs('templates')
+    if not os.path.exists('templates/index.html'):
+        with open('templates/index.html', 'w') as f:
+            f.write('<html><body>Loading application...</body></html>')
+    app.run(debug=True, port=5000)
